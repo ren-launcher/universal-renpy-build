@@ -1,0 +1,74 @@
+Subject: [PATCH] Rename IMG_SavePNG to renpy_IMG_SavePNG to avoid SDL2_image symbol clash
+
+SDL2_image 2.0+ exports IMG_SavePNG and IMG_SavePNG_RW with an incompatible
+third parameter (freedst vs compression). Rename Ren'Py's copies to
+renpy_IMG_SavePNG / renpy_IMG_SavePNG_RW (backported from Ren'Py 7.3.5) to
+avoid symbol collisions during Android biglink.
+---
+ module/IMG_savepng.c | 6 +++---
+ module/IMG_savepng.h | 4 ++--
+ module/core.c        | 2 +-
+ 3 files changed, 6 insertions(+), 6 deletions(-)
+
+diff --git a/module/IMG_savepng.c b/module/IMG_savepng.c
+--- a/module/IMG_savepng.c
++++ b/module/IMG_savepng.c
+@@ -34,7 +34,7 @@
+ #define png_voidp voidp
+ #endif
+ 
+-int IMG_SavePNG(const char *file, SDL_Surface *surf,int compression){
++int renpy_IMG_SavePNG(const char *file, SDL_Surface *surf,int compression){
+ 	SDL_RWops *fp;
+ 	int ret;
+ 
+@@ -44,7 +44,7 @@ int IMG_SavePNG(const char *file, SDL_Surface *surf,int compression){
+ 		return (-1);
+ 	}
+ 
+-	ret=IMG_SavePNG_RW(fp,surf,compression);
++	ret=renpy_IMG_SavePNG_RW(fp,surf,compression);
+ 	SDL_RWclose(fp);
+ 	return ret;
+ }
+@@ -54,7 +54,7 @@ static void png_write_data(png_structp png_ptr,png_bytep data, png_size_t length
+ 	SDL_RWwrite(rp,data,1,length);
+ }
+ 
+-int IMG_SavePNG_RW(SDL_RWops *src, SDL_Surface *surf,int compression){
++int renpy_IMG_SavePNG_RW(SDL_RWops *src, SDL_Surface *surf,int compression){
+ 	png_structp png_ptr;
+ 	png_infop info_ptr;
+ 	SDL_PixelFormat *fmt=NULL;
+diff --git a/module/IMG_savepng.h b/module/IMG_savepng.h
+--- a/module/IMG_savepng.h
++++ b/module/IMG_savepng.h
+@@ -36,14 +36,14 @@ extern "C" {
+  * Takes a filename, a surface to save, and a compression level.  The
+  * compression level can be 0(min) through 9(max), or -1(default).
+  */
+-DECLSPEC int SDLCALL    IMG_SavePNG(const char  *file,
++DECLSPEC int SDLCALL    renpy_IMG_SavePNG(const char  *file,
+                                     SDL_Surface *surf,
+                                     int          compression);
+ /**
+  * Takes a SDL_RWops pointer, a surface to save, and a compression level.
+  * compression can be 0(min) through 9(max), or -1(default).
+  */
+-DECLSPEC int SDLCALL IMG_SavePNG_RW(SDL_RWops   *src,
++DECLSPEC int SDLCALL renpy_IMG_SavePNG_RW(SDL_RWops   *src,
+                                     SDL_Surface *surf,
+                                     int          compression);
+ #ifdef __cplusplus
+diff --git a/module/core.c b/module/core.c
+--- a/module/core.c
++++ b/module/core.c
+@@ -31,7 +31,7 @@ void save_png_core(PyObject *pysurf, SDL_RWops *rw, int compress) {
+     surf = PySurface_AsSurface(pysurf);
+ 
+     /* Can't release GIL, since we're not using threaded RWops. */
+-    IMG_SavePNG_RW(rw, surf, compress);
++    renpy_IMG_SavePNG_RW(rw, surf, compress);
+ }
+ 
+ /* This pixellates a 32-bit RGBA pygame surface to a destination

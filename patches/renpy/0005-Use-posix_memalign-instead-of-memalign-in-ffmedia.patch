@@ -1,0 +1,29 @@
+Subject: [PATCH] Use posix_memalign instead of memalign in ffmedia.c
+
+Backport from Ren'Py 7.3.5 for Android NDK r19c Clang compatibility on
+armeabi-v7a.
+---
+ module/ffmedia.c | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/module/ffmedia.c b/module/ffmedia.c
+--- a/module/ffmedia.c
++++ b/module/ffmedia.c
+@@ -10,7 +10,7 @@
+ 
+ #if defined(__arm__) && !(__MACOS__ || __IPHONEOS__)
+ #define USE_MEMALIGN
+-#include <malloc.h>
++#include <stdlib.h>
+ #endif
+ 
+ /* The output audio sample rate. */
+@@ -718,7 +718,7 @@ static SurfaceQueueEntry *decode_video_frame(MediaState *ms, double pts) {
+ 
+ 
+ #ifdef USE_MEMALIGN
+-    rv->pixels = memalign(16, rv->pitch * rv->h);
++    posix_memalign(&rv->pixels, 16, rv->pitch * rv->h);
+     memset(rv->pixels, 0, rv->pitch * rv->h);
+ #else
+     rv->pixels = SDL_calloc(1, rv->pitch * rv->h);

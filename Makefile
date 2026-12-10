@@ -1,7 +1,6 @@
 # ============================================================================
 # Universal Ren'Py Build System
-# Build Ren'Py 7.3.5 SDK and DLC packages entirely from source.
-# Supports Linux x86_64 and macOS x86_64 (multi-platform via CI merge).
+# Build Ren'Py 6.99.12.4 SDK and RAPT DLC packages from source.
 # ============================================================================
 
 include config.env
@@ -57,11 +56,13 @@ help: ## Show available targets
 
 $(STAMPS)/cloned: | $(STAMPS)
 	@echo "==> Cloning source repositories..."
-	git clone --depth 1 --branch $(RENPY_TAG) $(RENPY_REPO) $(RENPY_ROOT) 2>/dev/null || true
-	git clone --depth 1 --branch $(RAPT_TAG) $(RAPT_REPO) $(RAPT_ROOT) 2>/dev/null || true
-	git clone --depth 1 --branch $(PYGAME_SDL2_TAG) $(PYGAME_SDL2_REPO) $(PYGAME_ROOT) 2>/dev/null || true
-	git clone --depth 1 --branch $(RENPY_DEPS_TAG) $(RENPY_DEPS_REPO) $(RENPY_DEPS) 2>/dev/null || true
-	git clone --depth 1 --branch $(RENIOS_TAG) $(RENIOS_REPO) $(RENIOS_ROOT) 2>/dev/null || true
+	@test -d $(RENPY_ROOT)/.git || git clone --depth 1 --branch $(RENPY_TAG) $(RENPY_REPO) $(RENPY_ROOT)
+	@test -d $(RAPT_ROOT)/.git || git clone --depth 1 --branch $(RAPT_TAG) $(RAPT_REPO) $(RAPT_ROOT)
+	@test -d $(PYGAME_ROOT)/.git || git clone --depth 1 --branch $(PYGAME_SDL2_TAG) $(PYGAME_SDL2_REPO) $(PYGAME_ROOT)
+	@test -d $(RENPY_DEPS)/.git || git clone --depth 1 --branch $(RENPY_DEPS_TAG) $(RENPY_DEPS_REPO) $(RENPY_DEPS)
+ifeq ($(UNAME_S),Darwin)
+	@test -d $(RENIOS_ROOT)/.git || git clone --depth 1 --branch $(RENIOS_TAG) $(RENIOS_REPO) $(RENIOS_ROOT)
+endif
 	@touch $@
 
 # ============================================================================
@@ -216,15 +217,24 @@ sdk: merge-libs ## Build Ren'Py SDK zip + tar.bz2
 # Stage 7: RAPT native Android .so build (Linux only)
 # ============================================================================
 
-# Install Android NDK via sdkmanager if not present
+# Install Android NDK via sdkmanager if available, otherwise download directly
 $(STAMPS)/android-ndk:
 	@echo "==> Ensuring Android NDK $(ANDROID_NDK_VERSION) is installed..."
 	@if [ ! -d "$(ANDROID_NDK)" ]; then \
-	  echo "NDK not found at $(ANDROID_NDK), installing via sdkmanager..."; \
-	  yes | "$(ANDROID_HOME)/cmdline-tools/latest/bin/sdkmanager" \
-	    "ndk;$(ANDROID_NDK_VERSION)" \
-	    "build-tools;$(ANDROID_BUILD_TOOLS)" \
-	    "platforms;$(ANDROID_PLATFORM)" || true; \
+	  if [ -x "$(ANDROID_HOME)/cmdline-tools/latest/bin/sdkmanager" ]; then \
+	    echo "NDK not found at $(ANDROID_NDK), installing via sdkmanager..."; \
+	    yes | "$(ANDROID_HOME)/cmdline-tools/latest/bin/sdkmanager" \
+	      "ndk;$(ANDROID_NDK_VERSION)" \
+	      "build-tools;$(ANDROID_BUILD_TOOLS)" \
+	      "platforms;$(ANDROID_PLATFORM)" || true; \
+	  else \
+	    echo "NDK not found at $(ANDROID_NDK), downloading $(ANDROID_NDK_URL)..."; \
+	    mkdir -p "$(dir $(ANDROID_NDK))" && \
+	    curl -fSL -o /tmp/android-ndk-r19c.zip "$(ANDROID_NDK_URL)" && \
+	    unzip -q /tmp/android-ndk-r19c.zip -d "$(dir $(ANDROID_NDK))" && \
+	    mv "$(dir $(ANDROID_NDK))/android-ndk-r19c" "$(ANDROID_NDK)" && \
+	    rm -f /tmp/android-ndk-r19c.zip; \
+	  fi; \
 	else \
 	  echo "NDK already installed at $(ANDROID_NDK)"; \
 	fi
@@ -233,7 +243,7 @@ $(STAMPS)/android-ndk:
 	  { echo "ERROR: NDK $(ANDROID_NDK_VERSION) missing make-standalone-toolchain.sh (requires NDK r19c or earlier)"; exit 1; }
 	@touch $@
 
-$(STAMPS)/rapt-native: $(STAMPS)/patched-rapt $(STAMPS)/cython $(STAMPS)/android-ndk
+$(STAMPS)/rapt-native: $(STAMPS)/patched-rapt $(STAMPS)/patched-renpy $(STAMPS)/cython $(STAMPS)/android-ndk
 	@echo "==> Building RAPT native libraries..."
 	. $(DEPS_BUILD)/env.sh && \
 	  export PYGAME_SDL2_ROOT=$(PYGAME_ROOT) && \

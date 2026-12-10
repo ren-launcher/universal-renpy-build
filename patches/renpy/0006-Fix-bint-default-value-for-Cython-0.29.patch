@@ -1,0 +1,20 @@
+Subject: [PATCH] Fix Render.__init__ bint default value for Cython 0.29+
+
+Cython 0.29 rejects assigning None as the default value for a bint
+parameter. Backport the fix from Ren'Py 7.3.5 (bint opaque=False).
+---
+ renpy/display/render.pyx | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/renpy/display/render.pyx b/renpy/display/render.pyx
+--- a/renpy/display/render.pyx
++++ b/renpy/display/render.pyx
+@@ -511,7 +511,7 @@ PIXELLATE = 3
+ 
+ cdef class Render:
+ 
+-    def __init__(Render self, float width, float height, draw_func=None, layer_name=None, bint opaque=None): #@DuplicatedSignature
++    def __init__(Render self, float width, float height, draw_func=None, layer_name=None, bint opaque=False): #@DuplicatedSignature
+         """
+         Creates a new render corresponding to the given widget with
+         the specified width and height.
