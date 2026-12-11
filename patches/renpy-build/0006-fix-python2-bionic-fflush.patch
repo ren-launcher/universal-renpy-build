@@ -1,0 +1,41 @@
+From 46d127069cdc861f13a52f07d1e6f3f95fb0cdfe Mon Sep 17 00:00:00 2001
+From: cnfatal <cnfatal@gmail.com>
+Date: Fri, 11 Dec 2026 07:39:29 +0000
+Subject: [PATCH] fix: patch Python 2.7.18 file_flush() to skip fflush() on
+ read-only files
+
+Android's Bionic libc returns EBADF from fflush() on a read-only FILE
+stream, while glibc and libSystem treat it as a no-op. Python 2.7 code
+that wraps a read-only file in io.BufferedReader (for example
+renpy.file() proxies) therefore fails during close(), which always
+flushes first.
+
+renpy-build already applies every patch in patches/android-python2 to
+the Android Python source tree, so adding the patch there is enough.
+---
+ .../fix-bionic-fflush-readonly.patch                | 13 +++++++++++++
+ 1 file changed, 13 insertions(+)
+ create mode 100644 patches/android-python2/fix-bionic-fflush-readonly.patch
+
+diff --git a/patches/android-python2/fix-bionic-fflush-readonly.patch b/patches/android-python2/fix-bionic-fflush-readonly.patch
+new file mode 100644
+index 0000000..899472b
+--- /dev/null
++++ b/patches/android-python2/fix-bionic-fflush-readonly.patch
+@@ -0,0 +1,13 @@
++--- a/Objects/fileobject.c
+++++ b/Objects/fileobject.c
++@@ -976,6 +976,10 @@ file_flush(PyFileObject *f)
++ 
++     if (f->f_fp == NULL)
++         return err_closed();
+++    if (!f->writable) {
+++        Py_INCREF(Py_None);
+++        return Py_None;
+++    }
++     FILE_BEGIN_ALLOW_THREADS(f)
++     errno = 0;
++     res = fflush(f->f_fp);
+-- 
+2.53.0
+
