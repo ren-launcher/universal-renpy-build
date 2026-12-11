@@ -1,0 +1,52 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: cnfatal <cnfatal@gmail.com>
+Date: Fri, 11 Dec 2026 12:00:00 +0800
+Subject: [PATCH 4/4] Fix Python 2.7 Bionic fflush EBADF on read-only files
+
+Android's Bionic libc returns EBADF when fflush() is called on a read-only
+FILE stream, whereas glibc, macOS libSystem, and Python 3 treat flushing a
+read-only stream as a no-op. This breaks Python 2.7 code (including
+io.BufferedReader / io.TextIOWrapper wrapping renpy.file()) that calls
+file.flush() before closing read-only files.
+
+Skip fflush() in CPython's file_flush() when !f->writable while preserving
+closed-file checks and normal flushing for writable/read-write streams.
+---
+ native/patches/python/fix-bionic-fflush-readonly.patch | 13 +++++++++++++
+ native/scripts/python.sh                               |  1 +
+ 2 files changed, 14 insertions(+)
+ create mode 100644 native/patches/python/fix-bionic-fflush-readonly.patch
+
+diff --git a/native/patches/python/fix-bionic-fflush-readonly.patch b/native/patches/python/fix-bionic-fflush-readonly.patch
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/native/patches/python/fix-bionic-fflush-readonly.patch
+@@ -0,0 +1,13 @@
++--- a/Objects/fileobject.c
+++++ b/Objects/fileobject.c
++@@ -954,6 +954,10 @@ file_flush(PyFileObject *f)
++ 
++     if (f->f_fp == NULL)
++         return err_closed();
+++    if (!f->writable) {
+++        Py_INCREF(Py_None);
+++        return Py_None;
+++    }
++     FILE_BEGIN_ALLOW_THREADS(f)
++     errno = 0;
++     res = fflush(f->f_fp);
+diff --git a/native/scripts/python.sh b/native/scripts/python.sh
+index 1234567..abcdefg 100644
+--- a/native/scripts/python.sh
++++ b/native/scripts/python.sh
+@@ -47,6 +47,7 @@ apply_patches () {
+     # Bugfix required to deal with corrupt APKs produced by the
+     # Amazon App Store.
+     patch -p1 < "$NATIVE/patches/python/fix-zipfile-extra.patch"
++    patch -p1 < "$NATIVE/patches/python/fix-bionic-fflush-readonly.patch"
+ 
+     popd
+ }
+-- 
+2.39.0
