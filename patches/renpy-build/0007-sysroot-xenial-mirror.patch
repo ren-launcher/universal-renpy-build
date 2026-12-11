@@ -1,0 +1,25 @@
+From 45248b107836f1ffe3f683a18aa8c0dd4b79bb82 Mon Sep 17 00:00:00 2001
+From: cnfatal <cnfatal@gmail.com>
+Date: Fri, 11 Dec 2026 07:42:53 +0000
+Subject: [PATCH] build: debootstrap xenial from archive.ubuntu.com
+
+old-releases.ubuntu.com no longer serves the xenial Release file, which
+broke sysroot creation on CI. archive.ubuntu.com still hosts xenial;
+debootstrap accepts an explicit mirror as its fourth argument.
+---
+ tasks/sysroot.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/tasks/sysroot.py b/tasks/sysroot.py
+index 789f873..c1c22a5 100644
+--- a/tasks/sysroot.py
++++ b/tasks/sysroot.py
+@@ -57,7 +57,7 @@ def install(c):
+         c.var("packages", ",".join(PACKAGES))
+ 
+         c.run("""mkdir -p "{{ tmp }}/debs" """)
+-        c.run("""sudo debootstrap --cache-dir="{{ tmp }}/debs" --variant=minbase --include={{ packages }} --components=main,restricted,universe,multiverse --arch {{deb_arch}} xenial "{{ sysroot }}" """)
++        c.run("""sudo debootstrap --cache-dir="{{ tmp }}/debs" --variant=minbase --include={{ packages }} --components=main,restricted,universe,multiverse --arch {{deb_arch}} xenial "{{ sysroot }}" http://archive.ubuntu.com/ubuntu""")
+         c.run("""sudo {{source}}/make_links_relative.py {{sysroot}}""")
+ 
+ 
