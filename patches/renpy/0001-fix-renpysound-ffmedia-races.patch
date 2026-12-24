@@ -1,0 +1,85 @@
+diff --git a/module/renpysound_core.c b/module/renpysound_core.c
+--- a/module/renpysound_core.c
++++ b/module/renpysound_core.c
+@@ -528,8 +528,10 @@
+     }
+ 
+     if (c >= num_channels) {
++        LOCK_AUDIO();
+         struct Channel *extended_channels = realloc(channels, sizeof(struct Channel) * (c + 1));
+         if (extended_channels == NULL) {
++            UNLOCK_AUDIO();
+             error(RPS_ERROR);
+             error_msg = "Unable to allocate additional channels.";
+             return -1;
+@@ -550,6 +552,7 @@
+         }
+ 
+         num_channels = c + 1;
++        UNLOCK_AUDIO();
+     }
+ 
+     return 0;
+@@ -1113,11 +1116,13 @@
+     }
+ 
+     c = &channels[channel];
+-
+-    if (c->playing) {
+-        Py_BEGIN_ALLOW_THREADS
+-        surf = media_read_video(c->playing);
+-        Py_END_ALLOW_THREADS
++    MediaState *playing = c->playing;
++
++    /* The read keeps the GIL. Streams are only closed with the GIL held, so
++     * the periodic thread cannot close this one during the read. The read
++     * does not wait for the decoder, which may itself need the GIL. */
++    if (playing) {
++        surf = media_read_video(playing);
+     }
+ 
+     error(SUCCESS);
+@@ -1140,9 +1145,10 @@
+     }
+ 
+     c = &channels[channel];
+-
+-    if (c->playing) {
+-        rv = media_video_ready(c->playing);
++    MediaState *playing = c->playing;
++
++    if (playing) {
++        rv = media_video_ready(playing);
+     } else {
+         rv = 1;
+     }
+@@ -1249,7 +1255,9 @@
+     UNLOCK_NAME();
+ 
+     while (d) {
+-        media_close(d->stream);
++        if (d->stream) {
++            media_close(d->stream);
++        }
+         struct Dying *next_d = d->next;
+         free(d);
+         d = next_d;
+diff --git a/module/ffmedia.c b/module/ffmedia.c
+--- a/module/ffmedia.c
++++ b/module/ffmedia.c
+@@ -1045,11 +1045,10 @@
+ 
+ 	SDL_LockMutex(ms->lock);
+ 
+-#ifndef __EMSCRIPTEN__
+-	while (!ms->ready) {
+-	    SDL_CondWait(ms->cond, ms->lock);
+-	}
+-#endif
++	/* Do not wait for the decoder, which may need the caller's GIL. */
++	if (!ms->ready) {
++	    goto done;
++	}
+ 
+ 	if (ms->pause_time > 0) {
+ 	    goto done;
