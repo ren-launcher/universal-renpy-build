@@ -1,0 +1,85 @@
+diff --git a/src/renpysound_core.c b/src/renpysound_core.c
+--- a/src/renpysound_core.c
++++ b/src/renpysound_core.c
+@@ -610,8 +610,10 @@
+     }
+ 
+     if (c >= num_channels) {
++        LOCK_AUDIO();
+         struct Channel *extended_channels = realloc(channels, sizeof(struct Channel) * (c + 1));
+         if (extended_channels == NULL) {
++            UNLOCK_AUDIO();
+             error(RPS_ERROR);
+             error_msg = "Unable to allocate additional channels.";
+             return -1;
+@@ -632,6 +634,7 @@
+         }
+ 
+         num_channels = c + 1;
++        UNLOCK_AUDIO();
+     }
+ 
+     return 0;
+@@ -1266,11 +1269,13 @@
+     }
+ 
+     c = &channels[channel];
+-
+-    if (c->playing) {
+-        Py_BEGIN_ALLOW_THREADS
+-        surf = media_read_video(c->playing);
+-        Py_END_ALLOW_THREADS
++    MediaState *playing = c->playing;
++
++    /* The read keeps the GIL. Streams are only closed with the GIL held, so
++     * the periodic thread cannot close this one during the read. The read
++     * does not wait for the decoder, which may itself need the GIL. */
++    if (playing) {
++        surf = media_read_video(playing);
+     }
+ 
+     error(SUCCESS);
+@@ -1293,9 +1298,10 @@
+     }
+ 
+     c = &channels[channel];
+-
+-    if (c->playing) {
+-        rv = media_video_ready(c->playing);
++    MediaState *playing = c->playing;
++
++    if (playing) {
++        rv = media_video_ready(playing);
+     } else {
+         rv = 1;
+     }
+@@ -1440,7 +1446,9 @@
+     UNLOCK_NAME();
+ 
+     while (d) {
+-        media_close(d->stream);
++        if (d->stream) {
++            media_close(d->stream);
++        }
+         struct Dying *next_d = d->next;
+ 
+         if (d->audio_filter) {
+diff --git a/src/ffmedia.c b/src/ffmedia.c
+--- a/src/ffmedia.c
++++ b/src/ffmedia.c
+@@ -1074,11 +1074,10 @@
+ 
+ 	SDL_LockMutex(ms->lock);
+ 
+-#ifndef __EMSCRIPTEN__
+-	while (!ms->ready) {
+-	    SDL_CondWait(ms->cond, ms->lock);
+-	}
+-#endif
++	/* Do not wait for the decoder, which may need the caller's GIL. */
++	if (!ms->ready) {
++	    goto done;
++	}
+ 
+ 	if (ms->pause_time > 0) {
+ 	    goto done;
