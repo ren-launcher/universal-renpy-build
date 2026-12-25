@@ -3,6 +3,7 @@ name: Build RAPT
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 jobs:
   # ════════════════════════════════════════════════════════════════════════
@@ -17,7 +18,9 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Build and Package RAPT DLC
-        run: make dist-rapt
+        run: |
+          sudo apt-get update
+          make dist-rapt
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -30,6 +33,7 @@ jobs:
   # Release — create/update GitHub release from tag
   # ════════════════════════════════════════════════════════════════════════
   release:
+    if: startsWith(github.ref, 'refs/tags/')
     needs: build
     runs-on: ubuntu-24.04
     permissions:
